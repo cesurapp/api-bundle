@@ -188,16 +188,6 @@ class ApiResponse
         return $this;
     }
 
-    /**
-     * Max rows of an export (?export=csv|xls) of this response; null = the `api.export_max_rows` default, 0 = unlimited.
-     */
-    public function setExportLimit(?int $limit): self
-    {
-        $this->options['exportLimit'] = $limit;
-
-        return $this;
-    }
-
     public function getOptions(string $key): mixed
     {
         return $this->options[$key] ?? null;
@@ -226,14 +216,11 @@ class ApiResponse
 
     /**
      * Process Object Array Serialize.
-     *
-     * @param int|null $exportMaxRows default row limit of an export (`api.export_max_rows`), null/0 = unlimited
      */
     public function processResponse(
         Request $request,
         ApiResourceLocator $resLocator,
         TranslatorInterface $trans,
-        ?int $exportMaxRows = null,
     ): JsonResponse|StreamedResponse {
         if ($this->resource) {
             $res = $resLocator->getResource($this->resource);
@@ -245,7 +232,7 @@ class ApiResponse
 
             // Process Export
             if (null !== $this->query && $this->isExport($request, $res)) {
-                return $this->exportStream($this->query, $request, $res, $this->options['exportLimit'] ?? $exportMaxRows);
+                return $this->exportStream($this->query, $request, $res);
             }
         }
 

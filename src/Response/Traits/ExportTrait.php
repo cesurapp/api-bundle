@@ -38,10 +38,8 @@ trait ExportTrait
 
     /**
      * Export to XLS | Csv.
-     *
-     * @param int|null $limit max rows; null/0 = unlimited
      */
-    private function exportStream(QueryBuilder|Query $builder, Request $request, array $resource, ?int $limit = null): StreamedResponse
+    private function exportStream(QueryBuilder|Query $builder, Request $request, array $resource): StreamedResponse
     {
         $resource = array_filter($resource, static fn ($v) => isset($v['table']));
 
@@ -63,13 +61,12 @@ trait ExportTrait
             $builder instanceof QueryBuilder ? $builder->getQuery() : $builder,
             $fields,
             array_map(static fn ($v) => $v['table'] ?? [], $resource),
-            limit: $limit ?: null,
         );
 
-        // Writer
+        // Writer. The CSV's byte order mark: a spreadsheet reads it as UTF-8, and Excel takes no file opening with "ID" for SYLK.
         $writer = match ($this->getAll($request, 'export')) {
             'xls' => new XlsWriter('php://output'),
-            default => new CsvWriter('php://output'),
+            default => new CsvWriter('php://output', withBom: true),
         };
 
         // Response

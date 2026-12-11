@@ -54,16 +54,6 @@ class UserController extends ApiController
             ->setResource(UserResource::class);
     }
 
-    #[Route('/v1/users/export-limited', methods: ['GET'])]
-    public function exportLimited(UserRepository $repo): ApiResponse
-    {
-        return ApiResponse::create()
-            ->setQuery($repo->createQueryBuilder('u')->orderBy('u.id'))
-            ->setPaginate()
-            ->setExportLimit(2)
-            ->setResource(UserResource::class);
-    }
-
     #[Route('/v1/users/{id}', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function show(int $id, UserRepository $repo): ApiResponse
     {

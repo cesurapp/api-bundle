@@ -113,7 +113,6 @@ class UserController extends ApiController
 - `setData(mixed $data)` - Set response data
 - `setQuery(QueryBuilder|Query $query)` - Set Doctrine query for pagination/filtering (filter/sort/cursor need a QueryBuilder)
 - `setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool $cursor = false)` - Enable pagination (offset, or cursor on the identifier)
-- `setExportLimit(?int $limit)` - Row limit of `?export=csv|xls` (default `api.export_max_rows`)
 - `setResource(string $class)` - Apply resource transformation
 - `setCode(int $code)` - Set HTTP status code
 - `setHeaders(array $headers)` - Set custom headers

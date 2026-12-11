@@ -17,7 +17,6 @@ readonly class ControllerResultConverter implements EventSubscriberInterface
     public function __construct(
         private ApiResourceLocator $resourceLocator,
         private TranslatorInterface $translator,
-        private int $exportMaxRows = 0,
     ) {
     }
 
@@ -26,7 +25,7 @@ readonly class ControllerResultConverter implements EventSubscriberInterface
         $apiResponse = $event->getControllerResult();
         if ($apiResponse instanceof ApiResponse) {
             $event->setResponse(
-                $apiResponse->processResponse($event->getRequest(), $this->resourceLocator, $this->translator, $this->exportMaxRows ?: null)
+                $apiResponse->processResponse($event->getRequest(), $this->resourceLocator, $this->translator)
             );
         }
     }

@@ -19,7 +19,6 @@ class DoctrineORMQuerySourceIterator extends AbstractPropertySourceIterator
 
     /**
      * @param array<string> $fields Fields to export
-     * @param int|null      $limit  Max rows, null = unlimited
      */
     public function __construct(
         Query $query,
@@ -27,7 +26,6 @@ class DoctrineORMQuerySourceIterator extends AbstractPropertySourceIterator
         private readonly array $fieldTemplate,
         string $dateTimeFormat = 'r',
         private readonly int $batchSize = 100,
-        private readonly ?int $limit = null,
     ) {
         $this->query = $this->copyQuery($query);
 
@@ -54,9 +52,6 @@ class DoctrineORMQuerySourceIterator extends AbstractPropertySourceIterator
     public function rewind(): void
     {
         $query = $this->copyQuery($this->query);
-        if ($this->limit) {
-            $query->setMaxResults($this->limit);
-        }
 
         // toIterable() cannot hydrate a fetch-joined collection; page through it instead
         try {
@@ -86,18 +81,13 @@ class DoctrineORMQuerySourceIterator extends AbstractPropertySourceIterator
     {
         $offset = 0;
         do {
-            $size = $this->limit ? min($this->batchSize, $this->limit - $offset) : $this->batchSize;
-            if ($size < 1) {
-                return;
-            }
-
-            $rows = new QueryPaginator(true)->items($this->query, $offset, $size);
+            $rows = new QueryPaginator(true)->items($this->query, $offset, $this->batchSize);
             foreach ($rows as $row) {
                 yield $row;
             }
 
             $offset += count($rows);
-        } while (count($rows) === $size);
+        } while (count($rows) === $this->batchSize);
     }
 
     private function copyQuery(Query $query): Query

@@ -18,7 +18,6 @@ class ApiConfiguration implements ConfigurationInterface
                 ->booleanNode('cors')->defaultTrue()->info('Register the CORS listener (preflight + Access-Control-* headers).')->end()
                 ->booleanNode('json_body')->defaultTrue()->info('Decode application/json request bodies into $request->request.')->end()
                 ->booleanNode('sticky_locale')->defaultTrue()->info('Keep the _locale of the route in the session.')->end()
-                ->integerNode('export_max_rows')->defaultValue(100000)->min(0)->info('Max rows of an ?export=csv|xls download (0 = unlimited). ApiResponse::setExportLimit() overrides it per response.')->end()
                 ->arrayNode('cors_header')
                     ->defaultValue([
                         ['name' => 'Access-Control-Allow-Methods', 'value' => 'GET,POST,PUT,PATCH,DELETE'],

@@ -145,11 +145,6 @@ class ApiResponsePaginationTest extends KernelTestCase
         $this->assertSame(['ID,Email', '1,a1@x.test', '2,a2@x.test', '4,a4@x.test'], $csv);
     }
 
-    public function testExportLimit(): void
-    {
-        $this->assertCount(3, $this->export('/v1/users/export-limited?export=csv')); // header + 2 rows
-    }
-
     /**
      * Export belongs to paginated lists: on another endpoint ?export is ignored, not a TypeError.
      */
@@ -244,6 +239,8 @@ class ApiResponsePaginationTest extends KernelTestCase
     }
 
     /**
+     * The CSV's lines, after the byte order mark every CSV export opens with.
+     *
      * @return list<string>
      */
     private function export(string $uri): array
@@ -253,7 +250,9 @@ class ApiResponsePaginationTest extends KernelTestCase
 
         ob_start();
         $response->sendContent();
+        $csv = (string) ob_get_clean();
+        $this->assertStringStartsWith("\u{FEFF}", $csv);
 
-        return array_values(array_filter(array_map('trim', explode("\n", (string) ob_get_clean()))));
+        return array_values(array_filter(array_map('trim', explode("\n", substr($csv, 3)))));
     }
 }

@@ -37,7 +37,6 @@ api:
   cors: true                  # CORS listener
   json_body: true             # decode application/json bodies into $request->request
   sticky_locale: true         # keep the route _locale in the session
-  export_max_rows: 100000     # row limit of ?export=csv|xls, 0 = unlimited
   cors_header:
     - { name: 'Access-Control-Allow-Methods', value: 'GET,POST,PUT,PATCH,DELETE' }
     - { name: 'Access-Control-Allow-Headers', value: '*' }
@@ -160,7 +159,8 @@ class UserController extends ApiController
 **Purpose:** Transform entities to API responses and define filtering/sorting behavior.
 
 **Note:** `filter[]` and `sort_by` apply to every response with a `QueryBuilder` and a resource; export
-(`?export=csv|xls`) is offered by paginated responses only. A filter value of the wrong shape (an array for a
+(`?export=csv|xls`) is offered by paginated responses only: every row the query keeps, streamed as it is read, a CSV
+opening with a UTF-8 byte order mark. A filter value of the wrong shape (an array for a
 `string $data` filter) and an `\InvalidArgumentException` thrown by a filter are answered with 400. Sorting adds the
 identifier as a tie-breaker, so offset pages stay stable. A `sortable_field` callable receives the direction as the
 string `'ASC'` / `'DESC'`; pass Doctrine a `\SortDirection` (string directions are deprecated in ORM 3.7 and removed in
@@ -320,7 +320,6 @@ class UpdateSettingsDto extends ApiDto
 | `setData(mixed $data)` | Set response data |
 | `setQuery(QueryBuilder\|Query $query)` | Set Doctrine query for pagination/filtering (filter, sort, cursor need a `QueryBuilder`) |
 | `setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool $cursor = false, int $maxQuery = 100)` | Enable pagination; `fetchJoin: null` detects to-many joins |
-| `setExportLimit(?int $limit)` | Row limit of `?export=` for this response (0 = unlimited) |
 | `setResource(string $class)` | Apply resource transformation |
 | `setCode(int $code)` | Set HTTP status code (default: 200) |
 | `setHeaders(array $headers)` | Set custom headers |
