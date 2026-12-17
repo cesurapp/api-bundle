@@ -60,9 +60,16 @@ readonly class GlobalExceptionHandler implements EventSubscriberInterface
             'message' => $this->translator->trans($exposed ? $exception->getMessage() : self::GENERIC_MESSAGE, domain: 'exception'),
         ];
 
-        // Append Fields
+        // Append Fields: a violation's message comes translated, one written by hand (`new ValidationException(errors: …)`)
+        // is translated here, in the validator's domain; a translated one finds no key and stays as it is.
         if (method_exists($exception, 'getErrors')) {
-            $message['errors'] = $exception->getErrors();
+            $errors = $exception->getErrors();
+            if (is_array($errors)) {
+                array_walk_recursive($errors, function (mixed &$error): void {
+                    $error = is_string($error) ? $this->translator->trans($error, domain: 'validators') : $error;
+                });
+            }
+            $message['errors'] = $errors;
         }
 
         // Json Response (keeps WWW-Authenticate, Allow, Retry-After… of an HttpException)

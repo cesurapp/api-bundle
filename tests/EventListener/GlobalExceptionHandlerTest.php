@@ -113,6 +113,28 @@ class GlobalExceptionHandlerTest extends KernelTestCase
         );
     }
 
+    /** A field error written by hand is translated as the validator's own are; a translated one stays as it is. */
+    public function testHandWrittenFieldErrorsAreTranslated(): void
+    {
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(
+            static fn (string $id, array $parameters = [], ?string $domain = null): string => 'validators' === $domain ? (['Choose one.' => 'Birini seçin.'][$id] ?? $id) : $id
+        );
+        $listener = new GlobalExceptionHandler($translator, new ParameterBag(['api.exception_converter' => true, 'kernel.environment' => 'test']));
+        $event = new ExceptionEvent(
+            $this->createStub(HttpKernelInterface::class),
+            Request::create('/'),
+            1,
+            new ValidationException(errors: ['type' => ['Choose one.'], 'tools' => ['search' => ['Choose one.', 'Bu değer boş olmamalıdır.']]]),
+        );
+        $listener->onKernelException($event);
+
+        $this->assertSame(
+            ['type' => ['Birini seçin.'], 'tools' => ['search' => ['Birini seçin.', 'Bu değer boş olmamalıdır.']]],
+            json_decode((string) $event->getResponse()->getContent(), true)['errors']
+        );
+    }
+
     public function testExceptionDisable(): void
     {
         $dispatcher = new EventDispatcher();

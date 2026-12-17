@@ -216,6 +216,8 @@ Errors returned as:
 }
 ```
 
+A field error thrown by hand, `new ValidationException(errors: ['field' => ['Message.']])`, is translated in the `validators` domain, as the validator's own messages are: put its translation in `translations/validators.<locale>.yaml`.
+
 ### Complex Validation Example
 ```php
 use Cesurapp\ApiBundle\AbstractClass\ApiDto;

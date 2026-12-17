@@ -313,6 +313,8 @@ class UpdateSettingsDto extends ApiDto
 }
 ```
 
+A field error thrown by hand, `new ValidationException(errors: ['field' => ['Message.']])`, is translated in the `validators` domain, as the validator's own messages are.
+
 ## ApiResponse Methods
 
 | Method | Description |
