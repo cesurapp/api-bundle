@@ -3,7 +3,6 @@
 namespace Cesurapp\ApiBundle\Response\Traits;
 
 use Cesurapp\ApiBundle\Doctrine\DoctrineORMQuerySourceIterator;
-use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Sonata\Exporter\Writer\CsvWriter;
 use Sonata\Exporter\Writer\XlsWriter;
@@ -26,12 +25,12 @@ trait ExportTrait
     }
 
     /**
-     * Export is offered by paginated list responses only — the same ones Thor documents it for.
+     * Export is offered by paginated list responses only — the same ones Thor documents it for — on a QueryBuilder,
+     * which its pages need.
      */
     private function isExport(Request $request, array $resource): bool
     {
-        return null !== $this->query
-            && $this->isPaginate()
+        return $this->isPaginate()
             && $this->getAll($request, 'export')
             && array_any($resource, static fn ($v) => isset($v['table']));
     }
@@ -39,7 +38,7 @@ trait ExportTrait
     /**
      * Export to XLS | Csv.
      */
-    private function exportStream(QueryBuilder|Query $builder, Request $request, array $resource): StreamedResponse
+    private function exportStream(QueryBuilder $builder, Request $request, array $resource): StreamedResponse
     {
         $resource = array_filter($resource, static fn ($v) => isset($v['table']));
 
@@ -56,11 +55,12 @@ trait ExportTrait
         }
         $fields = array_values(array_unique($fields)) ?: array_keys($resource);
 
-        // Source
+        // Source: pages taken as the list's own are, over distinct root ids where a join can repeat a row
         $source = new DoctrineORMQuerySourceIterator(
-            $builder instanceof QueryBuilder ? $builder->getQuery() : $builder,
+            $builder,
             $fields,
             array_map(static fn ($v) => $v['table'] ?? [], $resource),
+            $this->getPaginate()['fetchJoin'] ?? $this->needsDistinctPaging($builder),
         );
 
         // Writer. The CSV's byte order mark: a spreadsheet reads it as UTF-8, and Excel takes no file opening with "ID" for SYLK.

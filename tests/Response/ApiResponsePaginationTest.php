@@ -2,6 +2,7 @@
 
 namespace Cesurapp\ApiBundle\Tests\Response;
 
+use Cesurapp\ApiBundle\Doctrine\DoctrineORMQuerySourceIterator;
 use Cesurapp\ApiBundle\Doctrine\QueryPaginator;
 use Cesurapp\ApiBundle\Tests\_App\Entity\Tag;
 use Cesurapp\ApiBundle\Tests\_App\Entity\User;
@@ -138,11 +139,93 @@ class ApiResponsePaginationTest extends KernelTestCase
         $this->assertSame([3, 4], array_column($body['data'], 'id'));
     }
 
+    /**
+     * The list's filters stay and its sort does not: an export is written newest first, by identifier.
+     */
     public function testExportMatchesFieldsCaseInsensitively(): void
     {
-        $csv = $this->export('/v1/users?export=csv&export_field[]=ID&export_field[]=EMAIL&filter[team][]=red');
+        $csv = $this->export('/v1/users?export=csv&export_field[]=ID&export_field[]=EMAIL&filter[team][]=red&sort_by=email&sort=ASC');
 
-        $this->assertSame(['ID,Email', '1,a1@x.test', '2,a2@x.test', '4,a4@x.test'], $csv);
+        $this->assertSame(['ID,Email', '4,a4@x.test', '2,a2@x.test', '1,a1@x.test'], $csv);
+    }
+
+    /**
+     * An export pages on its QueryBuilder: a Query list answers ?export with its JSON page.
+     */
+    public function testExportOfAQueryIsIgnored(): void
+    {
+        $response = $this->request('/v1/users/query?export=csv');
+
+        $this->assertNotInstanceOf(StreamedResponse::class, $response);
+        $this->assertSame([1, 2], array_column(json_decode((string) $response->getContent(), true)['data'], 'id'));
+    }
+
+    /**
+     * An export reads its list a page at a time, each page a query of its own: a row deleted between two pages,
+     * while the worker served another request, is not written.
+     */
+    public function testExportReadsItsListAPageAtATime(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $builder = $em->createQueryBuilder()->select('u')->from(User::class, 'u');
+
+        $ids = [];
+        foreach (new DoctrineORMQuerySourceIterator($builder, ['id'], [], pageSize: 2) as $row) {
+            $ids[] = $row['id'];
+            if (2 === count($ids)) {
+                $em->getConnection()->executeStatement('DELETE FROM users WHERE id = 3');
+            }
+        }
+
+        $this->assertSame([5, 4, 2, 1], $ids);
+    }
+
+    /**
+     * A page is read as arrays: while the export runs no user or tag enters the identity map, and what the request held
+     * before stays managed.
+     */
+    public function testAnExportMapsNoEntity(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $held = $em->find(User::class, 3);
+        $builder = $em->createQueryBuilder()->select('u', 't')->from(User::class, 'u')->leftJoin('u.tags', 't');
+
+        $ids = [];
+        foreach (new DoctrineORMQuerySourceIterator($builder, ['id'], [], fetchJoin: true, pageSize: 2) as $row) {
+            $ids[] = $row['id'];
+            $this->assertSame([User::class => 1], array_filter(array_map('count', $em->getUnitOfWork()->getIdentityMap())));
+        }
+
+        $this->assertSame([5, 4, 3, 2, 1], $ids);
+        $this->assertTrue($em->contains($held));
+    }
+
+    /**
+     * An exporter gets the whole row with its value: a column the row does not hold is computed from the rest.
+     */
+    public function testAnExporterReadsTheRow(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $builder = $em->createQueryBuilder()->select('u')->from(User::class, 'u')->where('u.id IN (1, 3)');
+        $domain = ['exporter' => static fn ($value, array $user) => $value ?? substr($user['email'], strpos($user['email'], '@') + 1)];
+
+        $rows = iterator_to_array(new DoctrineORMQuerySourceIterator($builder, ['id', 'domain'], ['domain' => $domain]), false);
+
+        $this->assertSame([['id' => 3, 'domain' => 'x.test'], ['id' => 1, 'domain' => 'x.test']], $rows);
+    }
+
+    /**
+     * A date is written as the database holds it, in UTC, whatever zone the value came in.
+     */
+    public function testAnExportWritesDatesInUtc(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $builder = $em->createQueryBuilder()->select('u')->from(User::class, 'u')->where('u.id = 1');
+        $at = ['exporter' => static fn () => new \DateTimeImmutable('2026-11-29 16:02:03', new \DateTimeZone('Europe/Istanbul'))];
+
+        $rows = iterator_to_array(new DoctrineORMQuerySourceIterator($builder, ['id', 'at'], ['at' => $at]), false);
+
+        $this->assertSame([['id' => 1, 'at' => '2026-11-29 13:02:03']], $rows);
     }
 
     /**
@@ -198,14 +281,14 @@ class ApiResponsePaginationTest extends KernelTestCase
     }
 
     /**
-     * toIterable() cannot hydrate a fetch-joined collection: the export pages through it instead,
+     * A fetch-joined collection repeats a user's row per tag: the export's pages are taken over distinct users,
      * and every user is written once with all of its tags.
      */
     public function testExportOfAFetchJoinedCollection(): void
     {
         $csv = $this->export('/v1/users/with-tags?export=csv&export_field[]=id&export_field[]=tags');
 
-        $this->assertSame(['ID,Tags', '1,a|b|c', '2,d', '3,', '4,e|f', '5,'], $csv);
+        $this->assertSame(['ID,Tags', '5,', '4,e|f', '3,', '2,d', '1,a|b|c'], $csv);
     }
 
     public function testValueObjectsWithoutResource(): void

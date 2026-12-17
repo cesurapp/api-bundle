@@ -54,7 +54,7 @@ class UserResource implements ApiResourceInterface, ApiResourcePreloadInterface
                 'type' => 'array',
                 'table' => [
                     'label' => 'Tags',
-                    'exporter' => static fn ($tags) => implode('|', array_map(static fn ($tag) => $tag->getName(), $tags->toArray())),
+                    'exporter' => static fn (array $tags) => implode('|', array_column($tags, 'name')),
                 ],
             ],
             'team' => [

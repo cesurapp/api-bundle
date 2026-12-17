@@ -105,7 +105,7 @@ class ApiResponse
 
     /**
      * Filtering, sorting, cursor pagination and export need a QueryBuilder. A Query is paginated
-     * by offset and exported as is; `filter[]` / `sort_by` are ignored for it.
+     * by offset; `filter[]`, `sort_by` and `export` are ignored for it.
      */
     public function setQuery(Query|QueryBuilder $query): self
     {
@@ -226,13 +226,14 @@ class ApiResponse
             $res = $resLocator->getResource($this->resource);
 
             // Process Query Filter (a cursor page is always ordered by id)
-            if ($this->query instanceof QueryBuilder) {
-                $this->filterQueryBuilder($this->query, $request, $res, !$this->isCursorPaginate());
-            }
+            $query = $this->query;
+            if ($query instanceof QueryBuilder) {
+                $this->filterQueryBuilder($query, $request, $res, !$this->isCursorPaginate());
 
-            // Process Export
-            if (null !== $this->query && $this->isExport($request, $res)) {
-                return $this->exportStream($this->query, $request, $res);
+                // Process Export
+                if ($this->isExport($request, $res)) {
+                    return $this->exportStream($query, $request, $res);
+                }
             }
         }
 

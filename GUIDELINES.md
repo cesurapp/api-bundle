@@ -111,7 +111,7 @@ class UserController extends ApiController
 
 ### ApiResponse Methods
 - `setData(mixed $data)` - Set response data
-- `setQuery(QueryBuilder|Query $query)` - Set Doctrine query for pagination/filtering (filter/sort/cursor need a QueryBuilder)
+- `setQuery(QueryBuilder|Query $query)` - Set Doctrine query for pagination/filtering (filter/sort/cursor/export need a QueryBuilder)
 - `setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool $cursor = false)` - Enable pagination (offset, or cursor on the identifier)
 - `setResource(string $class)` - Apply resource transformation
 - `setCode(int $code)` - Set HTTP status code

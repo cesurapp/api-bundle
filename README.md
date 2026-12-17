@@ -159,8 +159,15 @@ class UserController extends ApiController
 **Purpose:** Transform entities to API responses and define filtering/sorting behavior.
 
 **Note:** `filter[]` and `sort_by` apply to every response with a `QueryBuilder` and a resource; export
-(`?export=csv|xls`) is offered by paginated responses only: every row the query keeps, streamed as it is read, a CSV
-opening with a UTF-8 byte order mark. A filter value of the wrong shape (an array for a
+(`?export=csv|xls`) is offered by paginated responses on a `QueryBuilder` only: every row the query keeps, its sort
+aside, in pages of 1000 on the root identifier, newest first. Each page is a query of its own, read as arrays (no
+entity is mapped or managed) and written as it is read; between two pages `usleep` lets a Swoole worker serve its other
+requests. A column is the root's field of its name (`created_at` → `createdAt`); a relation is in the row only when the
+query joins and selects it, as an array. A value the row does not hold is written empty unless the column's
+`table.exporter` writes it: the exporter gets the value and the whole row, e.g.
+`static fn (?array $team, array $user) => $team['name'] ?? null`. A date, a field's or an exporter's, is written as the
+database holds it, in UTC: `2026-11-29 13:02:03`. A CSV opens with a UTF-8
+byte order mark. A filter value of the wrong shape (an array for a
 `string $data` filter) and an `\InvalidArgumentException` thrown by a filter are answered with 400. Sorting adds the
 identifier as a tie-breaker, so offset pages stay stable. A `sortable_field` callable receives the direction as the
 string `'ASC'` / `'DESC'`; pass Doctrine a `\SortDirection` (string directions are deprecated in ORM 3.7 and removed in
