@@ -22,8 +22,9 @@
         "symfony/translation": "^8.1",
         "symfony/filesystem": "^8.1",
         "symfony/mime": "^8.1",
-        "doctrine/orm": "^3.7 || ^4.0",
-        "doctrine/doctrine-bundle": "^3.3",
+        "doctrine/dbal": "^4.6",
+        "doctrine/orm": "^3.8 || ^4.0",
+        "doctrine/doctrine-bundle": "^3.4",
         "sonata-project/exporter": "^3.4",
         "giggsey/libphonenumber-for-php-lite": "^8.13.55 || ^9.0",
         "symfony/polyfill-php86": "^1.37"

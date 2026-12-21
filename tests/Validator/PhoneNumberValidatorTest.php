@@ -10,7 +10,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 use Symfony\Component\Validator\Mapping\Loader\AttributeLoader;
-use Symfony\Component\Validator\Violation\ConstraintViolationBuilderInterface;
+use Symfony\Component\Validator\Violation\ConstraintViolationBuilder;
 
 class PhoneNumberValidatorTest extends KernelTestCase
 {
@@ -36,7 +36,7 @@ class PhoneNumberValidatorTest extends KernelTestCase
         $constraint = new PhoneNumber(types: $type, defaultRegion: $defaultRegion, regionPath: $regionPath, format: $format);
 
         if (true === $violates) {
-            $constraintViolationBuilder = $this->createMock(ConstraintViolationBuilderInterface::class);
+            $constraintViolationBuilder = $this->createMock(ConstraintViolationBuilder::class);
             $constraintViolationBuilder->expects($this->exactly(2))
                 ->method('setParameter')
                 ->with($this->isString(), $this->isString())

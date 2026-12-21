@@ -7,9 +7,9 @@ use Cesurapp\ApiBundle\Response\ApiResourceLocator;
 use Cesurapp\ApiBundle\Thor\Attribute\Thor;
 use Cesurapp\ApiBundle\Thor\Event\ThorDataEvent;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class ThorExtractor
 {

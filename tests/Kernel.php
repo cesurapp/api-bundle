@@ -39,13 +39,13 @@ class Kernel extends BaseKernel
                 'url' => 'sqlite:///%kernel.project_dir%/var/database.sqlite',
             ],
             'orm' => [
+                'use_schema_editor_api' => true,
                 'auto_mapping' => true,
                 'mappings' => [
                     'App' => [
                         'is_bundle' => false,
                         'dir' => __DIR__.'/_App/Entity',
                         'prefix' => 'Cesurapp\ApiBundle\Tests\_App\Entity',
-                        'alias' => 'Cesurapp\ApiBundle\Tests',
                         'type' => 'attribute',
                     ],
                 ],

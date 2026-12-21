@@ -22,7 +22,7 @@ This package allows you to expose fast API endpoints with Symfony.
 
 ## Installation
 
-**Requirements:** Symfony 8+, PHP 8.4+, Doctrine ORM 3.7+ (ready for ORM 4.0)
+**Requirements:** Symfony 8.1+, PHP 8.4+, Doctrine ORM 3.8+ (ready for ORM 4.0), DBAL 4.6+
 
 ```shell
 composer require cesurapp/api-bundle

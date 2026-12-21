@@ -6,7 +6,7 @@ use Cesurapp\ApiBundle\Doctrine\QueryPaginator;
 use Cesurapp\ApiBundle\Response\Traits\DoctrineFilterTrait;
 use Cesurapp\ApiBundle\Response\Traits\ExportTrait;
 use Cesurapp\ApiBundle\Response\Traits\FileDownloadTrait;
-use Doctrine\DBAL\Types\Type;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -369,7 +369,7 @@ class ApiResponse
         // Set Cursor Order
         $cursor = $request->query->get('cursor');
         if (null !== $cursor && '' !== $cursor) {
-            $this->assertCursor((string) $cursor, $type, $em->getConnection()->getDatabasePlatform());
+            $this->assertCursor((string) $cursor, $type, $em->getConnection());
 
             $operator = 'DESC' === $sortBy ? '<' : '>';
             $query->andWhere("$alias.$field $operator :__cursor")->setParameter('__cursor', (string) $cursor, $type);
@@ -393,7 +393,7 @@ class ApiResponse
     /**
      * A malformed cursor is the client's mistake (400), not a database error (500).
      */
-    private function assertCursor(string $cursor, string $type, \Doctrine\DBAL\Platforms\AbstractPlatform $platform): void
+    private function assertCursor(string $cursor, string $type, Connection $connection): void
     {
         $valid = match ($type) {
             'integer', 'bigint', 'smallint' => 1 === preg_match('/^-?\d{1,19}$/', $cursor),
@@ -401,9 +401,10 @@ class ApiResponse
             default => true,
         };
 
-        if ($valid && Type::hasType($type)) {
+        $types = $connection->getConfiguration()->getTypeProvider();
+        if ($valid && $types->has($type)) {
             try {
-                Type::getType($type)->convertToDatabaseValue($cursor, $platform);
+                $types->get($type)->convertToDatabaseValue($cursor, $connection->getDatabasePlatform());
             } catch (\Throwable) {
                 $valid = false;
             }
