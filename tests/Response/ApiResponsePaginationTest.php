@@ -127,6 +127,30 @@ class ApiResponsePaginationTest extends KernelTestCase
         $this->assertSame([5, 4], array_column($this->json('/v1/users/cursor?sort_by=email&sort=DESC')['data'], 'id'));
     }
 
+    /**
+     * `cursor: 'email'`: ordered by the email and paged on it, whatever the ids are.
+     */
+    public function testCursorOnANamedField(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $em->find(User::class, 1)->setEmail('z1@x.test');
+        $em->flush();
+        $em->clear();
+
+        $page = $this->json('/v1/users/cursor-email');
+        $this->assertSame([1, 5], array_column($page['data'], 'id'));
+        $this->assertSame('a5@x.test', $page['pager']['next']);
+
+        $page = $this->json('/v1/users/cursor-email?cursor=a5@x.test');
+        $this->assertSame([4, 3], array_column($page['data'], 'id'));
+
+        $page = $this->json('/v1/users/cursor-email?cursor=a3@x.test');
+        $this->assertSame([2], array_column($page['data'], 'id'));
+        $this->assertNull($page['pager']['next']);
+
+        $this->assertSame([2, 3], array_column($this->json('/v1/users/cursor-email?sort=ASC')['data'], 'id'));
+    }
+
     public function testInvalidCursorIsABadRequest(): void
     {
         $this->assertSame(400, $this->request('/v1/users/cursor?cursor=abc')->getStatusCode());

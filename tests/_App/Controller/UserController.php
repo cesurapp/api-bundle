@@ -45,6 +45,15 @@ class UserController extends ApiController
             ->setResource(UserResource::class);
     }
 
+    #[Route('/v1/users/cursor-email', methods: ['GET'])]
+    public function cursorEmail(UserRepository $repo): ApiResponse
+    {
+        return ApiResponse::create()
+            ->setQuery($repo->createQueryBuilder('u'))
+            ->setPaginate(2, cursor: 'email')
+            ->setResource(UserResource::class);
+    }
+
     #[Route('/v1/users/query', methods: ['GET'])]
     public function query(UserRepository $repo): ApiResponse
     {

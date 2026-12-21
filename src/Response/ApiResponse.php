@@ -125,15 +125,18 @@ class ApiResponse
     }
 
     /**
-     * @param int|null  $max       default page size (?max= can lower it or raise it up to $maxQuery); null = $maxQuery
-     * @param bool|null $fetchJoin null = detect: true only when a join can repeat a root row (to-many or unknown join)
+     * @param int|null    $max       default page size (?max= can lower it or raise it up to $maxQuery); null = $maxQuery
+     * @param bool|null   $fetchJoin null = detect: true only when a join can repeat a root row (to-many or unknown join)
+     * @param bool|string $cursor    true = cursor pages on the root entity's identifier; a string = on that field of it,
+     *                               which must be unique and never null in the listed rows
      */
-    public function setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool $cursor = false, int $maxQuery = 100): self
+    public function setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool|string $cursor = false, int $maxQuery = 100): self
     {
         $maxQuery = max(1, $maxQuery);
 
         $this->options['pager'] = [
             'type' => $cursor ? 'Cursor' : 'Offset',
+            'cursorField' => is_string($cursor) ? $cursor : null,
             'max' => min(max(1, $max ?? $maxQuery), $maxQuery),
             'maxQuery' => $maxQuery,
             'total' => $total,
@@ -225,7 +228,7 @@ class ApiResponse
         if ($this->resource) {
             $res = $resLocator->getResource($this->resource);
 
-            // Process Query Filter (a cursor page is always ordered by id)
+            // Process Query Filter (a cursor page is always ordered by its cursor's field)
             $query = $this->query;
             if ($query instanceof QueryBuilder) {
                 $this->filterQueryBuilder($query, $request, $res, !$this->isCursorPaginate());
@@ -350,29 +353,29 @@ class ApiResponse
     }
 
     /**
-     * Paginate Query to Cursor, on the root entity's identifier.
+     * Paginate Query to Cursor, on the root entity's identifier or the field setPaginate() names.
      *
-     * ?cursor=<lastId>&sort=DESC
+     * ?cursor=<the last row's value>&sort=DESC
      */
     private function paginateCursor(QueryBuilder $query, Request $request, array $config, int $max): void
     {
         $alias = $query->getRootAliases()[0];
         $em = $query->getEntityManager();
         $meta = $em->getClassMetadata($query->getRootEntities()[0]);
-        $idField = $meta->getSingleIdentifierFieldName();
-        $idType = $meta->getTypeOfField($idField) ?? 'string';
+        $field = $config['cursorField'] ?? $meta->getSingleIdentifierFieldName();
+        $type = $meta->getTypeOfField($field) ?? 'string';
         $sortBy = 'DESC' === strtoupper((string) $request->query->get('sort', 'DESC')) ? 'DESC' : 'ASC';
 
         // Set Cursor Order
         $cursor = $request->query->get('cursor');
         if (null !== $cursor && '' !== $cursor) {
-            $this->assertCursor((string) $cursor, $idType, $em->getConnection()->getDatabasePlatform());
+            $this->assertCursor((string) $cursor, $type, $em->getConnection()->getDatabasePlatform());
 
             $operator = 'DESC' === $sortBy ? '<' : '>';
-            $query->andWhere("$alias.$idField $operator :__cursor")->setParameter('__cursor', (string) $cursor, $idType);
+            $query->andWhere("$alias.$field $operator :__cursor")->setParameter('__cursor', (string) $cursor, $type);
         }
 
-        $query->orderBy("$alias.$idField", 'DESC' === $sortBy ? \SortDirection::Descending : \SortDirection::Ascending);
+        $query->orderBy("$alias.$field", 'DESC' === $sortBy ? \SortDirection::Descending : \SortDirection::Ascending);
 
         $paginator = new QueryPaginator($config['fetchJoin'] ?? $this->needsDistinctPaging($query));
         $results = $paginator->items($query, 0, $max + 1);
@@ -382,7 +385,7 @@ class ApiResponse
         $this->addData('data', $data, true);
         $this->addData('pager', [
             'max' => $max,
-            'next' => $hasMore && $data ? self::cursorOf(end($data), $meta, $idField) : null,
+            'next' => $hasMore && $data ? self::cursorOf(end($data), $meta, $field) : null,
             'sort' => $sortBy,
         ], true);
     }
@@ -390,17 +393,17 @@ class ApiResponse
     /**
      * A malformed cursor is the client's mistake (400), not a database error (500).
      */
-    private function assertCursor(string $cursor, string $idType, \Doctrine\DBAL\Platforms\AbstractPlatform $platform): void
+    private function assertCursor(string $cursor, string $type, \Doctrine\DBAL\Platforms\AbstractPlatform $platform): void
     {
-        $valid = match ($idType) {
+        $valid = match ($type) {
             'integer', 'bigint', 'smallint' => 1 === preg_match('/^-?\d{1,19}$/', $cursor),
             'guid' => 1 === preg_match('/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i', $cursor),
             default => true,
         };
 
-        if ($valid && Type::hasType($idType)) {
+        if ($valid && Type::hasType($type)) {
             try {
-                Type::getType($idType)->convertToDatabaseValue($cursor, $platform);
+                Type::getType($type)->convertToDatabaseValue($cursor, $platform);
             } catch (\Throwable) {
                 $valid = false;
             }
@@ -411,18 +414,18 @@ class ApiResponse
         }
     }
 
-    private static function cursorOf(mixed $row, ClassMetadata $meta, string $idField): ?string
+    private static function cursorOf(mixed $row, ClassMetadata $meta, string $field): ?string
     {
         // A mixed result row is [0 => entity, 'scalar' => …]
         if (is_array($row) && isset($row[0]) && is_object($row[0])) {
             $row = $row[0];
         }
 
-        $id = is_object($row) ? $meta->getFieldValue($row, $idField) : ($row[$idField] ?? null);
+        $value = is_object($row) ? $meta->getFieldValue($row, $field) : ($row[$field] ?? null);
 
         return match (true) {
-            null === $id => null,
-            is_scalar($id), $id instanceof \Stringable => (string) $id,
+            null === $value => null,
+            is_scalar($value), $value instanceof \Stringable => (string) $value,
             default => null,
         };
     }
