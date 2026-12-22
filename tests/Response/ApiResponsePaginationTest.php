@@ -151,9 +151,40 @@ class ApiResponsePaginationTest extends KernelTestCase
         $this->assertSame([2, 3], array_column($this->json('/v1/users/cursor-email?sort=ASC')['data'], 'id'));
     }
 
+    /**
+     * `cursor: ['team', 'id']`: the teams ascending, the newest user first within each; a page may end one team and start
+     * the next, and none of its users is repeated or left out.
+     */
+    public function testCursorInGroups(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $em->find(User::class, 5)->setTeam('a team: 1');
+        $em->flush();
+        $em->clear();
+
+        $page = $this->json('/v1/users/cursor-team');
+        $this->assertSame([5, 3], array_column($page['data'], 'id'));
+        $this->assertSame('blue:3', $page['pager']['next']);
+
+        $page = $this->json('/v1/users/cursor-team?cursor=blue:3');
+        $this->assertSame([4, 2], array_column($page['data'], 'id'));
+        $this->assertSame('red:2', $page['pager']['next']);
+
+        $page = $this->json('/v1/users/cursor-team?cursor=red:2');
+        $this->assertSame([1], array_column($page['data'], 'id'));
+        $this->assertNull($page['pager']['next']);
+
+        // The group's own text may hold the separator; `sort` turns the users within a team, never the teams
+        $next = $this->json('/v1/users/cursor-team?max=1')['pager']['next'];
+        $this->assertSame([3, 4], array_column($this->json('/v1/users/cursor-team?cursor='.rawurlencode($next))['data'], 'id'));
+        $this->assertSame([5, 3, 1, 2, 4], array_column($this->json('/v1/users/cursor-team?sort=ASC&max=100')['data'], 'id'));
+    }
+
     public function testInvalidCursorIsABadRequest(): void
     {
         $this->assertSame(400, $this->request('/v1/users/cursor?cursor=abc')->getStatusCode());
+        $this->assertSame(400, $this->request('/v1/users/cursor-team?cursor=red')->getStatusCode());
+        $this->assertSame(400, $this->request('/v1/users/cursor-team?cursor=red:abc')->getStatusCode());
     }
 
     public function testQueryObjectIsPaginatedAndNotFiltered(): void

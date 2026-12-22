@@ -328,7 +328,7 @@ A field error thrown by hand, `new ValidationException(errors: ['field' => ['Mes
 |--------|-------------|
 | `setData(mixed $data)` | Set response data |
 | `setQuery(QueryBuilder\|Query $query)` | Set Doctrine query for pagination/filtering (filter, sort, cursor need a `QueryBuilder`) |
-| `setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool\|string $cursor = false, int $maxQuery = 100)` | Enable pagination; `fetchJoin: null` detects to-many joins |
+| `setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool\|string\|array $cursor = false, int $maxQuery = 100)` | Enable pagination; `fetchJoin: null` detects to-many joins |
 | `setResource(string $class)` | Apply resource transformation |
 | `setCode(int $code)` | Set HTTP status code (default: 200) |
 | `setHeaders(array $headers)` | Set custom headers |
@@ -406,6 +406,10 @@ Pages on the root entity's identifier (integer, UUID, ULID…); `sort_by` is ign
 
 `cursor: 'publishedKey'` orders and pages on that field of the root entity instead. It must be unique (rows sharing a
 value could fall between two pages) and never null in the listed rows; the order is only as cheap as the field's index.
+
+`cursor: ['status', 'publishedKey']` puts the rows in groups by the first field, ascending, and orders and pages by the
+second within each; one page may end a group and start the next. `?sort` turns the second field alone. An index on the two,
+in those directions, serves it.
 
 ### Avoiding N+1 in Resources
 

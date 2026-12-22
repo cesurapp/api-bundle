@@ -125,18 +125,21 @@ class ApiResponse
     }
 
     /**
-     * @param int|null    $max       default page size (?max= can lower it or raise it up to $maxQuery); null = $maxQuery
-     * @param bool|null   $fetchJoin null = detect: true only when a join can repeat a root row (to-many or unknown join)
-     * @param bool|string $cursor    true = cursor pages on the root entity's identifier; a string = on that field of it,
-     *                               which must be unique and never null in the listed rows
+     * @param int|null                          $max       default page size (?max= can lower it or raise it up to $maxQuery); null = $maxQuery
+     * @param bool|null                         $fetchJoin null = detect: true only when a join can repeat a root row (to-many or unknown join)
+     * @param bool|string|array{string, string} $cursor    true = cursor pages on the root entity's identifier; a string = on that
+     *                                                     field of it, which must be unique and never null in the listed rows; [group, field] = the
+     *                                                     rows in groups by the first (ascending, never null), by the second within each
      */
-    public function setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool|string $cursor = false, int $maxQuery = 100): self
+    public function setPaginate(?int $max = 20, bool $total = false, ?bool $fetchJoin = null, bool|string|array $cursor = false, int $maxQuery = 100): self
     {
         $maxQuery = max(1, $maxQuery);
+        [$group, $field] = is_array($cursor) ? $cursor : [null, is_string($cursor) ? $cursor : null];
 
         $this->options['pager'] = [
             'type' => $cursor ? 'Cursor' : 'Offset',
-            'cursorField' => is_string($cursor) ? $cursor : null,
+            'cursorGroup' => $group,
+            'cursorField' => $field,
             'max' => min(max(1, $max ?? $maxQuery), $maxQuery),
             'maxQuery' => $maxQuery,
             'total' => $total,
@@ -356,6 +359,7 @@ class ApiResponse
      * Paginate Query to Cursor, on the root entity's identifier or the field setPaginate() names.
      *
      * ?cursor=<the last row's value>&sort=DESC
+     * ?cursor=<its group>:<its value>, the group percent-encoded, when setPaginate() names one; `sort` is the field's alone
      */
     private function paginateCursor(QueryBuilder $query, Request $request, array $config, int $max): void
     {
@@ -364,28 +368,48 @@ class ApiResponse
         $meta = $em->getClassMetadata($query->getRootEntities()[0]);
         $field = $config['cursorField'] ?? $meta->getSingleIdentifierFieldName();
         $type = $meta->getTypeOfField($field) ?? 'string';
+        $group = $config['cursorGroup'];
         $sortBy = 'DESC' === strtoupper((string) $request->query->get('sort', 'DESC')) ? 'DESC' : 'ASC';
 
         // Set Cursor Order
         $cursor = $request->query->get('cursor');
         if (null !== $cursor && '' !== $cursor) {
-            $this->assertCursor((string) $cursor, $type, $em->getConnection());
+            $after = "$alias.$field ".('DESC' === $sortBy ? '<' : '>').' :__cursor';
+            if (null !== $group) {
+                [$groupValue, $cursor] = explode(':', (string) $cursor, 2) + [1 => ''];
+                $groupValue = rawurldecode($groupValue);
+                $groupType = $meta->getTypeOfField($group) ?? 'string';
+                $this->assertCursor($groupValue, $groupType, $em->getConnection());
 
-            $operator = 'DESC' === $sortBy ? '<' : '>';
-            $query->andWhere("$alias.$field $operator :__cursor")->setParameter('__cursor', (string) $cursor, $type);
+                // The first condition repeats what the second implies: an index on the two fields starts at the group with it
+                $after = "$alias.$group >= :__group AND ($alias.$group > :__group OR $after)";
+                $query->setParameter('__group', $groupValue, $groupType);
+            }
+
+            $this->assertCursor((string) $cursor, $type, $em->getConnection());
+            $query->andWhere($after)->setParameter('__cursor', (string) $cursor, $type);
         }
 
-        $query->orderBy("$alias.$field", 'DESC' === $sortBy ? \SortDirection::Descending : \SortDirection::Ascending);
+        $direction = 'DESC' === $sortBy ? \SortDirection::Descending : \SortDirection::Ascending;
+        if (null !== $group) {
+            $query->orderBy("$alias.$group", \SortDirection::Ascending)->addOrderBy("$alias.$field", $direction);
+        } else {
+            $query->orderBy("$alias.$field", $direction);
+        }
 
         $paginator = new QueryPaginator($config['fetchJoin'] ?? $this->needsDistinctPaging($query));
         $results = $paginator->items($query, 0, $max + 1);
         $hasMore = count($results) > $max;
         $data = array_slice($results, 0, $max);
+        $next = $hasMore && $data ? self::cursorOf(end($data), $meta, $field) : null;
+        if (null !== $next && null !== $group) {
+            $next = rawurlencode((string) self::cursorOf(end($data), $meta, $group)).':'.$next;
+        }
 
         $this->addData('data', $data, true);
         $this->addData('pager', [
             'max' => $max,
-            'next' => $hasMore && $data ? self::cursorOf(end($data), $meta, $field) : null,
+            'next' => $next,
             'sort' => $sortBy,
         ], true);
     }
@@ -426,6 +450,7 @@ class ApiResponse
 
         return match (true) {
             null === $value => null,
+            $value instanceof \BackedEnum => (string) $value->value,
             is_scalar($value), $value instanceof \Stringable => (string) $value,
             default => null,
         };
